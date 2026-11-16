@@ -10,6 +10,7 @@ use App\Http\Controllers\LineaController;
 use App\Http\Controllers\HerramentalController;
 use App\Http\Controllers\HerramentalStatsController;
 use App\Http\Controllers\EstadisticasApiController;
+use App\Http\Controllers\VacacionesController;
 // Rutas de usuarios
 Route::get('/user', [UserController::class, 'index']);
 Route::post('/user', [UserController::class, 'store']);
@@ -88,4 +89,15 @@ Route::prefix('estadisticas')->group(function () {
     Route::get('/tecnicos',      [EstadisticasApiController::class, 'tecnicos']);      
     Route::get('/catalogos',     [EstadisticasApiController::class, 'catalogos']);    
 });
+
+// Rutas de vacaciones
+Route::prefix('vacaciones')->group(function () {
+    Route::get('/', [VacacionesController::class, 'listar_vacaciones']);
+    Route::post('/', [VacacionesController::class, 'crear_vacaciones']);
+    Route::post('/autorizar', [VacacionesController::class, 'autorizar_vacaciones']);
+    Route::post('/rechazar', [VacacionesController::class, 'rechazar_vacaciones']);
+    Route::post('/{vacacion}/autorizar', [VacacionesController::class, 'autorizar_vacaciones']);
+    Route::post('/{vacacion}/rechazar', [VacacionesController::class, 'rechazar_vacaciones']);
+});
+
 

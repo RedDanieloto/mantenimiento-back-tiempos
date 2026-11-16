@@ -23,5 +23,9 @@ class User extends Authenticatable
         'turno',
     ];
 
+    public function vacaciones()
+    {
+        return $this->hasMany(Vacacion::class, 'employee_number', 'employee_number');
+    }
 
 }
