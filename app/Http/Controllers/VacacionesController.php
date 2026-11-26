@@ -304,6 +304,70 @@ class VacacionesController extends Controller
         return $this->processDecision($request, Vacacion::ESTADO_AUTORIZADA, $vacacion);
     }
 
+    public function retirar_peticion(Request $request, ?Vacacion $vacacion = null): JsonResponse|RedirectResponse
+    {
+        $rawEmpNumber = $request->input('employee_number')
+            ?? $request->input('retirar_employee_number')
+            ?? $request->input('autorizador_employee_number');
+
+        $payload = [
+            'id' => $vacacion?->id ?? $request->input('id'),
+            'employee_number' => is_string($rawEmpNumber) ? trim($rawEmpNumber) : $rawEmpNumber,
+        ];
+
+        $validator = Validator::make($payload, [
+            'id' => 'required|integer',
+            'employee_number' => 'required|integer|min:1|exists:users,employee_number',
+        ], [
+            'id.required' => 'El id de la solicitud es obligatorio.',
+            'id.integer' => 'El id de la solicitud debe ser un número entero.',
+            'employee_number.required' => 'Tu número de empleado es obligatorio para retirar la petición.',
+            'employee_number.integer' => 'El número de empleado debe ser un número entero.',
+            'employee_number.min' => 'El número de empleado debe ser válido.',
+            'employee_number.exists' => 'No existe un empleado registrado con ese número de empleado.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->errorResponse(
+                $request,
+                $validator->errors()->first(),
+                422,
+                $validator->errors()->toArray()
+            );
+        }
+
+        $targetVacacion = $vacacion ?? Vacacion::find((int) $payload['id']);
+        if (!$targetVacacion) {
+            return $this->errorResponse($request, 'Solicitud de vacaciones no encontrada.', 404);
+        }
+
+        if (!$targetVacacion->esPendiente()) {
+            return $this->errorResponse(
+                $request,
+                "Solo se pueden retirar solicitudes pendientes (estado actual: {$targetVacacion->estado}).",
+                409
+            );
+        }
+
+        if ((int) $payload['employee_number'] !== (int) $targetVacacion->employee_number) {
+            $msg = 'El número de empleado no coincide con el solicitante de esta petición.';
+            return $this->errorResponse($request, $msg, 403, ['employee_number' => [$msg]]);
+        }
+
+        $month = $targetVacacion->fecha_inicio?->format('Y-m') ?? Carbon::now($this->timezone())->format('Y-m');
+        $targetVacacion->delete();
+
+        $message = 'Petición de vacaciones retirada correctamente.';
+
+        if ($this->shouldReturnJson($request)) {
+            return response()->json(['message' => $message]);
+        }
+
+        return redirect()
+            ->route('vacaciones.calendario', ['month' => $month])
+            ->with('success', $message);
+    }
+
     // Alias de compatibilidad si alguna ruta o cliente llama a authorizar_vacaciones
     public function authorizar_vacaciones(Request $request, ?Vacacion $vacacion = null): JsonResponse|RedirectResponse
     {

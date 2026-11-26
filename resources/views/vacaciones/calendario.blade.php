@@ -190,6 +190,37 @@
             background: #b91c1c;
         }
 
+        .btn-reject-outline {
+            background: var(--surface);
+            border-color: var(--rejected-border);
+            color: var(--rejected-text);
+        }
+
+        .btn-reject-outline:hover:not(:disabled) {
+            background: var(--rejected-bg);
+            border-color: var(--rejected-border);
+        }
+
+        .retirar-box {
+            margin-block-start: 1rem;
+            padding: 0.75rem 0.9rem;
+            border: 1px dashed var(--rejected-border);
+            border-radius: 10px;
+            background: var(--surface-subtle);
+        }
+
+        .retirar-box summary {
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--rejected-text);
+            user-select: none;
+        }
+
+        .retirar-box[open] summary {
+            margin-block-end: 0.75rem;
+        }
+
         .btn-sm {
             min-block-size: 38px;
             padding: 0.35rem 0.75rem;
@@ -1354,6 +1385,46 @@
                 </button>
             </div>
         </form>
+
+        <details id="retirar-details" class="retirar-box" hidden>
+            <summary>¿Te arrepentiste? Retirar petición pendiente</summary>
+
+            <div id="retirar-server-error" class="banner banner-error" role="alert" hidden></div>
+
+            <form id="retirar-form" method="POST" action="{{ route('vacaciones.retirar') }}">
+                @csrf
+                <input type="hidden" id="ret-id" name="id" value="">
+
+                <div class="field">
+                    <label for="ret-employee-number">Tu número de empleado <span aria-hidden="true">*</span></label>
+                    <span id="ret-emp-hint" class="hint">Solo el solicitante puede borrar su petición mientras siga pendiente (sin contraseña).</span>
+                    <input
+                        type="text"
+                        id="ret-employee-number"
+                        name="employee_number"
+                        inputmode="numeric"
+                        pattern="\d+"
+                        required
+                        list="empleados-datalist"
+                        aria-describedby="ret-emp-hint"
+                        data-error="ret-emp-error"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        enterkeyhint="done"
+                    >
+                    <div id="ret-emp-error" class="error-msg">
+                        <span role="img" aria-label="Error">❌</span> Ingresa un número de empleado válido (solo dígitos).
+                    </div>
+                    <div id="ret-emp-preview" class="employee-preview" hidden></div>
+                </div>
+
+                <button type="submit" class="btn btn-reject-outline" id="btn-retirar">
+                    Retirar petición
+                </button>
+            </form>
+        </details>
     </div>
 </dialog>
 
@@ -1752,47 +1823,52 @@
         solicitudDialog.showModal();
     });
 
-    solicitudForm.addEventListener('submit', async (e) => {
-        validateDateOrder();
-        if (!solicitudForm.checkValidity()) {
-            e.preventDefault();
-            const firstInvalid = solicitudForm.querySelector(':invalid');
+    const postFormJson = async (form, targetUrl, errorBox, submitButtons, onSuccess) => {
+        if (!form.checkValidity()) {
+            const firstInvalid = form.querySelector(':invalid');
             if (firstInvalid) firstInvalid.focus();
             return;
         }
 
-        e.preventDefault();
-        solicitudErrorBox.hidden = true;
-        solicitudErrorBox.textContent = '';
-        solSubmitBtn.disabled = true;
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+        submitButtons.forEach((btn) => { btn.disabled = true; });
 
         try {
-            const res = await fetch(solicitudForm.action, {
+            const res = await fetch(targetUrl, {
                 method: 'POST',
                 headers: {
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': CSRF_TOKEN,
                 },
-                body: new FormData(solicitudForm),
+                body: new FormData(form),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                solicitudErrorBox.textContent = data.message || 'No se pudo registrar la solicitud.';
-                solicitudErrorBox.hidden = false;
-                solSubmitBtn.disabled = false;
+                errorBox.textContent = data.message || 'No se pudo procesar la solicitud.';
+                errorBox.hidden = false;
+                submitButtons.forEach((btn) => { btn.disabled = false; });
                 return;
             }
+            onSuccess(data);
+        } catch {
+            errorBox.textContent = 'Error de conexión al procesar la solicitud.';
+            errorBox.hidden = false;
+            submitButtons.forEach((btn) => { btn.disabled = false; });
+        }
+    };
+
+    solicitudForm.addEventListener('submit', (e) => {
+        validateDateOrder();
+        e.preventDefault();
+        postFormJson(solicitudForm, solicitudForm.action, solicitudErrorBox, [solSubmitBtn], () => {
             const targetMonth = solInicioInput.value ? solInicioInput.value.slice(0, 7) : '{{ $monthParam }}';
             solicitudDialog.close();
             window.location.assign(`{{ route('vacaciones.calendario') }}?month=${encodeURIComponent(targetMonth)}`);
-        } catch {
-            solicitudErrorBox.textContent = 'Error de conexión al guardar la solicitud.';
-            solicitudErrorBox.hidden = false;
-            solSubmitBtn.disabled = false;
-        }
+        });
     });
 
-    // Lógica del modal de detalle / autorización / rechazo
+    // Lógica del modal de detalle / autorización / rechazo / retiro
     const decisionDialog = document.getElementById('decision-dialog');
     const decisionForm = document.getElementById('decision-form');
     const decisionErrorBox = document.getElementById('decision-server-error');
@@ -1806,7 +1882,16 @@
     const btnRechazar = document.getElementById('btn-rechazar');
     const togglePassBtn = document.getElementById('toggle-dec-password');
 
+    const retirarDetails = document.getElementById('retirar-details');
+    const retirarForm = document.getElementById('retirar-form');
+    const retirarErrorBox = document.getElementById('retirar-server-error');
+    const retIdInput = document.getElementById('ret-id');
+    const retEmpInput = document.getElementById('ret-employee-number');
+    const retEmpPreview = document.getElementById('ret-emp-preview');
+    const btnRetirar = document.getElementById('btn-retirar');
+
     decAutInput.addEventListener('input', () => renderEmployeePreview(decAutInput, decEmpPreview));
+    retEmpInput.addEventListener('input', () => renderEmployeePreview(retEmpInput, retEmpPreview));
 
     togglePassBtn.addEventListener('click', () => {
         const show = decPassInput.type === 'password';
@@ -1854,16 +1939,27 @@
         document.getElementById('det-autorizador').textContent = vac.autorizadas_por || '—';
         renderEstadoBadge(vac.estado);
 
-        const canAuthorize = vac.estado === 'pendiente' || vac.estado === 'rechazada';
-        const canReject = vac.estado === 'pendiente' || vac.estado === 'autorizada';
+        const isPending = vac.estado === 'pendiente';
+        const canAuthorize = isPending || vac.estado === 'rechazada';
+        const canReject = isPending || vac.estado === 'autorizada';
         const canDecide = canAuthorize || canReject;
         decisionControls.hidden = !canDecide;
         btnAutorizar.hidden = !canAuthorize;
         btnRechazar.hidden = !canReject;
         decPassInput.required = canDecide;
         decAutInput.required = canDecide;
+
+        retirarDetails.hidden = !isPending;
+        retirarDetails.open = false;
+        retirarErrorBox.hidden = true;
+        retirarErrorBox.textContent = '';
+        retIdInput.value = String(vac.id);
+        retEmpInput.value = '';
+        retEmpInput.required = isPending;
+        renderEmployeePreview(retEmpInput, retEmpPreview);
+
         if (decisionRoleHint) {
-            if (vac.estado === 'pendiente') {
+            if (isPending) {
                 decisionRoleHint.textContent = 'Cualquier persona (incluido el mismo empleado) puede autorizar o rechazar si ingresa su número de empleado y la contraseña.';
             } else if (vac.estado === 'autorizada') {
                 decisionRoleHint.textContent = 'Esta solicitud está aprobada. Puedes rechazarla ingresando tu número de empleado y la contraseña.';
@@ -1875,48 +1971,22 @@
         decisionDialog.showModal();
     });
 
-    decisionForm.addEventListener('submit', async (e) => {
+    decisionForm.addEventListener('submit', (e) => {
         const submitter = e.submitter;
         const targetUrl = submitter?.dataset?.actionUrl || decisionForm.action;
-
-        if (!decisionForm.checkValidity()) {
-            e.preventDefault();
-            const firstInvalid = decisionForm.querySelector(':invalid');
-            if (firstInvalid) firstInvalid.focus();
-            return;
-        }
-
         e.preventDefault();
-        decisionErrorBox.hidden = true;
-        decisionErrorBox.textContent = '';
-        btnAutorizar.disabled = true;
-        btnRechazar.disabled = true;
-
-        try {
-            const res = await fetch(targetUrl, {
-                method: 'POST',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': CSRF_TOKEN,
-                },
-                body: new FormData(decisionForm),
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) {
-                decisionErrorBox.textContent = data.message || 'No se pudo procesar la solicitud.';
-                decisionErrorBox.hidden = false;
-                btnAutorizar.disabled = false;
-                btnRechazar.disabled = false;
-                return;
-            }
+        postFormJson(decisionForm, targetUrl, decisionErrorBox, [btnAutorizar, btnRechazar], () => {
             decisionDialog.close();
             window.location.reload();
-        } catch {
-            decisionErrorBox.textContent = 'Error de conexión al procesar la autorización.';
-            decisionErrorBox.hidden = false;
-            btnAutorizar.disabled = false;
-            btnRechazar.disabled = false;
-        }
+        });
+    });
+
+    retirarForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        postFormJson(retirarForm, retirarForm.action, retirarErrorBox, [btnRetirar], () => {
+            decisionDialog.close();
+            window.location.reload();
+        });
     });
 })();
 </script>

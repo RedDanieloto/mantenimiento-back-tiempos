@@ -20,4 +20,5 @@ Route::prefix('/vacaciones')->name('vacaciones.')->group(function () {
     Route::post('/', [VacacionesController::class, 'crear_vacaciones'])->name('store');
     Route::post('/autorizar', [VacacionesController::class, 'autorizar_vacaciones'])->name('autorizar');
     Route::post('/rechazar', [VacacionesController::class, 'rechazar_vacaciones'])->name('rechazar');
+    Route::post('/retirar', [VacacionesController::class, 'retirar_peticion'])->name('retirar');
 });

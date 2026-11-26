@@ -332,6 +332,70 @@ class VacacionesTest extends TestCase
         $this->assertSame('Carlos Ruiz (#9802)', $vac->fresh()->autorizadas_por);
     }
 
+    public function test_solicitante_puede_retirar_peticion_pendiente_con_su_employee_number_y_sin_contrasena(): void
+    {
+        $vacacion = Vacacion::create([
+            'employee_number' => $this->empleado->employee_number,
+            'fecha_inicio' => '2026-11-24',
+            'fecha_fin' => '2026-11-25',
+            'estado' => Vacacion::ESTADO_PENDIENTE,
+        ]);
+
+        // Otro empleado no puede retirarla aunque exista
+        $this->postJson('/api/vacaciones/retirar', [
+            'id' => $vacacion->id,
+            'employee_number' => $this->otroEmpleado->employee_number,
+        ])->assertStatus(403);
+
+        $this->assertDatabaseHas('vacacions', ['id' => $vacacion->id]);
+
+        // Número de empleado inválido o ausente falla validación
+        $this->postJson('/api/vacaciones/retirar', [
+            'id' => $vacacion->id,
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['employee_number']);
+
+        // Mismo solicitante la retira sin necesidad de contraseña
+        $this->postJson('/api/vacaciones/retirar', [
+            'id' => $vacacion->id,
+            'employee_number' => $this->empleado->employee_number,
+        ])->assertStatus(200);
+
+        $this->assertDatabaseMissing('vacacions', ['id' => $vacacion->id]);
+    }
+
+    public function test_no_se_puede_retirar_peticion_si_ya_fue_aprobada_o_rechazada_y_ruta_web_funciona(): void
+    {
+        $aprobada = Vacacion::create([
+            'employee_number' => $this->empleado->employee_number,
+            'fecha_inicio' => '2026-11-26',
+            'fecha_fin' => '2026-11-26',
+            'estado' => Vacacion::ESTADO_AUTORIZADA,
+        ]);
+
+        $this->deleteJson("/api/vacaciones/{$aprobada->id}", [
+            'employee_number' => $this->empleado->employee_number,
+        ])->assertStatus(409);
+
+        $this->assertDatabaseHas('vacacions', ['id' => $aprobada->id]);
+
+        // Vía web tradicional con una petición pendiente
+        $pendiente = Vacacion::create([
+            'employee_number' => $this->otroEmpleado->employee_number,
+            'fecha_inicio' => '2026-11-28',
+            'fecha_fin' => '2026-11-28',
+            'estado' => Vacacion::ESTADO_PENDIENTE,
+        ]);
+
+        $webRes = $this->post('/vacaciones/retirar', [
+            'id' => $pendiente->id,
+            'employee_number' => $this->otroEmpleado->employee_number,
+        ]);
+
+        $webRes->assertRedirect('/vacaciones?month=2026-11');
+        $this->assertDatabaseMissing('vacacions', ['id' => $pendiente->id]);
+    }
+
     public function test_relacion_eloquent_usuario_y_empleado_funciona_con_employee_number(): void
     {
         $vacacion = Vacacion::create([

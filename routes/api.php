@@ -96,8 +96,12 @@ Route::prefix('vacaciones')->group(function () {
     Route::post('/', [VacacionesController::class, 'crear_vacaciones']);
     Route::post('/autorizar', [VacacionesController::class, 'autorizar_vacaciones']);
     Route::post('/rechazar', [VacacionesController::class, 'rechazar_vacaciones']);
+    Route::post('/retirar', [VacacionesController::class, 'retirar_peticion']);
+    Route::delete('/retirar', [VacacionesController::class, 'retirar_peticion']);
     Route::post('/{vacacion}/autorizar', [VacacionesController::class, 'autorizar_vacaciones']);
     Route::post('/{vacacion}/rechazar', [VacacionesController::class, 'rechazar_vacaciones']);
+    Route::post('/{vacacion}/retirar', [VacacionesController::class, 'retirar_peticion']);
+    Route::delete('/{vacacion}', [VacacionesController::class, 'retirar_peticion']);
 });
 
 
